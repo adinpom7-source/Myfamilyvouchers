@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>השוברים שלנו</title>
+    
+    <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-database-compat.js"></script>
+    
+    <style>
+        :root {
+            --bg-color: #f8f9fa;
+            --primary-color: #4361ee;
+            --danger-color: #ef476f;
+            --success-color: #06d6a0;
+            --text-main: #2b2d42;
+        }
+
+        body { 
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; 
+            background-color: var(--bg-color); 
+            margin: 0; padding: 15px; color: var(--text-main);
+            padding-bottom: 120px;
+        }
+
+        .header { text-align: center; padding: 20px 0; }
+        .header h1 { margin: 0; font-size: 24px; color: var(--primary-color); }
+
+        .card { 
+            background: white; border-radius: 20px; padding: 20px; 
+            margin-bottom: 20px; box-shadow: 0 10px 20px rgba(0,0,0,0.05);
+            position: relative; overflow: hidden; border-right: 8px solid var(--primary-color);
+        }
+
+        .voucher-header { display: flex; justify-content: space-between; align-items: flex-start; }
+        .voucher-name { font-size: 1.4rem; font-weight: 800; display: block; }
+        .expiry-date { font-size: 0.85rem; color: #8d99ae; margin-top: 5px; }
+        .expiry-urgent { color: #f77f00; font-weight: bold; }
+
+        .balance-section { text-align: left; margin: 15px 0; }
+        .balance-label { font-size: 0.9rem; color: #8d99ae; }
+        .balance-value { font-size: 2rem; font-weight: 900; color: var(--text-main); }
+
+        .barcode-area {
+            background: #f1f3f5; padding: 10px; border-radius: 10px;
+            margin: 15px 0; text-align: center;
+        }
+        .barcode-lines { 
+            height: 40px; background: repeating-linear-gradient(90deg, #000, #000 2px, #fff 2px, #fff 4px);
+            margin-bottom: 5px; opacity: 0.8;
+        }
+        .code-text { font-family: monospace; font-size: 1.1rem; letter-spacing: 2px; font-weight: bold; }
+
+        .actions { display: flex; gap: 10px; }
+        button { 
+            flex: 1; padding: 12px; border-radius: 12px; border: none;
+            font-weight: 700; cursor: pointer; transition: transform 0.1s;
+        }
+        button:active { transform: scale(0.98); }
+        .btn-edit { background: #e0e7ff; color: var(--primary-color); }
+        .btn-delete { background: #fee2e2; color: var(--danger-color); font-size: 0.8rem; flex: 0.4; }
+
+        .add-btn { 
+            background: var(--primary-color); color: white; width: 60px; height: 60px;
+            border-radius: 50%; position: fixed; bottom: 30px; left: 30px;
+            font-size: 30px; box-shadow: 0 8px 25px rgba(67, 97, 238, 0.4);
+            display: flex; align-items: center; justify-content: center; z-index: 100;
+        }
+
+        /* מודאל (חלון קופץ) פשוט לעיצוב נקי */
+        .empty-state { text-align: center; margin-top: 50px; color: #8d99ae; }
+    </style>
+</head>
+<body>
+
+    <div class="header">
+        <h1>השוברים שלנו 🎫</h1>
+    </div>
+
+    <div id="vouchers-list">
+        <div class="empty-state">טוען שוברים...</div>
+    </div>
+    
+    <button class="add-btn" onclick="addNewVoucher()">+</button>
+
+    <script>
+        const firebaseConfig = {
+            apiKey: "AIzaSyCkiBI4o1so5_XQc72Xxg-V5cYJcutpuZY",
+            authDomain: "family-vouchers-301e3.firebaseapp.com",
+            projectId: "family-vouchers-301e3",
+            databaseURL: "https://family-vouchers-301e3-default-rtdb.europe-west1.firebasedatabase.app",
+            storageBucket: "family-vouchers-301e3.firebasestorage.app",
+            messagingSenderId: "242043746201",
+            appId: "1:242043746201:web:b003f572f65136304ac508"
+        };
+
+        firebase.initializeApp(firebaseConfig);
+        const database = firebase.database();
+
+        database.ref('vouchers').on('value', (snapshot) => {
+            renderVouchers(snapshot.val());
+        });
+
+        function renderVouchers(data) {
+            const container = document.getElementById('vouchers-list');
+            container.innerHTML = '';
+            
+            if (!data) {
+                container.innerHTML = '<div class="empty-state">אין שוברים. הגיע הזמן לפנק!</div>';
+                return;
+            }
+
+            Object.keys(data).forEach(id => {
+                const v = data[id];
+                const daysLeft = v.expiry ? Math.ceil((new RegExp(v.expiry) - new Date()) / (1000 * 60 * 60 * 24)) : null;
+                const expiryClass = (daysLeft && daysLeft < 30) ? 'expiry-urgent' : '';
+
+                container.innerHTML += `
+                    <div class="card" style="border-right-color: ${v.color || '#4361ee'}">
+                        <div class="voucher-header">
+                            <div>
+                                <span class="voucher-name">${v.name}</span>
+                                <span class="expiry-date ${expiryClass}">תוקף: ${v.expiry || 'לא הוזן'}</span>
+                            </div>
+                            <div class="balance-section">
+                                <div class="balance-label">יתרה</div>
+                                <div class="balance-value">₪${v.balance}</div>
+                            </div>
+                        </div>
+                        
+                        <div class="barcode-area">
+                            <div class="barcode-lines"></div>
+                            <div class="code-text">${v.code}</div>
+                        </div>
+
+                        <div class="actions">
+                            <button class="btn-edit" onclick="updateBalance('${id}', ${v.balance})">שינוי סכום</button>
+                            <button class="btn-delete" onclick="deleteVoucher('${id}')">מחק</button>
+                        </div>
+                    </div>
+                `;
+            });
+        }
+
+        function addNewVoucher() {
+            const name = prompt("שם השובר:");
+            const balance = prompt("סכום (₪):");
+            const code = prompt("קוד שובר:");
+            const expiry = prompt("תאריך תפוגה (YYYY-MM-DD) - אופציונלי:");
+            const color = prompt("בחר צבע (כחול, אדום, ירוק, כתום):", "כחול");
+            
+            const colors = {"כחול": "#4361ee", "אדום": "#ef476f", "ירוק": "#06d6a0", "כתום": "#f77f00"};
+
+            if (name && balance && code) {
+                database.ref('vouchers').push({
+                    name: name,
+                    balance: parseFloat(balance),
+                    code: code,
+                    expiry: expiry,
+                    color: colors[color] || "#4361ee"
+                });
+            }
+        }
+
+        function updateBalance(id, current) {
+            const change = prompt(`היתרה כרגע: ₪${current}\nכמה להוסיף? (רשום מינוס כדי להחסיר, למשל: -50)`);
+            if (change && !isNaN(change)) {
+                const newBalance = current + parseFloat(change);
+                database.ref('vouchers/' + id).update({ balance: newBalance });
+            }
+        }
+
+        function deleteVoucher(id) {
+            if (confirm("למחוק את השובר? אי אפשר לשחזר!")) {
+                database.ref('vouchers/' + id).remove();
+            }
+        }
+    </script>
+</body>
+</html>
